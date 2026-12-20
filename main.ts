@@ -3,6 +3,7 @@ import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { BOUNTY_SPEC, DRAFTS_FILENAME, POSTS_FILENAME } from './src/config.ts';
 import { auditPostsPayload } from './src/posts.ts';
+import { scorePostCounts, type PostCountRow } from './src/scoring.ts';
 import { runSelfTests } from './src/self_test.ts';
 import { auditDraftSet, type PostDraft } from './src/text_rules.ts';
 
@@ -57,7 +58,14 @@ function runGraderExport(botDir: string, outputDir: string): number {
   }
 
   mkdirSync(outputDir, { recursive: true });
-  writeFileSync(destinationPath, rawBytes);
+  if (resolve(sourcePath) !== resolve(destinationPath)) {
+    writeFileSync(destinationPath, rawBytes);
+    const writtenBytes = readFileSync(destinationPath);
+    if (Buffer.compare(rawBytes, writtenBytes) !== 0) {
+      console.error(`Byte verification failed after writing ${destinationPath}`);
+      return 1;
+    }
+  }
   return 0;
 }
 
@@ -65,8 +73,15 @@ function runVerificationReport(botDir: string): number {
   const postsPath = join(botDir, POSTS_FILENAME);
   const draftsPath = join(botDir, DRAFTS_FILENAME);
 
-  const postsRaw = readFileSync(postsPath, 'utf8');
-  const postsAudit = auditPostsPayload(JSON.parse(postsRaw));
+  let postsPayload: unknown;
+  try {
+    postsPayload = JSON.parse(readFileSync(postsPath, 'utf8'));
+  } catch (err) {
+    console.error(`Failed to parse ${postsPath}: ${(err as Error).message}`);
+    return 1;
+  }
+
+  const postsAudit = auditPostsPayload(postsPayload);
 
   let draftsOk = true;
   let draftsSummary: Record<string, unknown> | null = null;
@@ -113,6 +128,26 @@ function runVerificationReport(botDir: string): number {
   return postsAudit.validShape && draftsOk ? 0 : 1;
 }
 
+function runScoreProjection(countsFilePath: string): number {
+  let raw: unknown;
+  try {
+    raw = JSON.parse(readFileSync(resolve(countsFilePath), 'utf8'));
+  } catch (err) {
+    console.error(`Failed to read counts file ${countsFilePath}: ${(err as Error).message}`);
+    return 1;
+  }
+
+  const rows: PostCountRow[] = Array.isArray(raw)
+    ? (raw as PostCountRow[])
+    : typeof raw === 'object' && raw !== null && Array.isArray((raw as { posts?: unknown }).posts)
+      ? ((raw as { posts: PostCountRow[] }).posts)
+      : [];
+
+  const breakdown = scorePostCounts(rows);
+  console.log(JSON.stringify({ competition: BOUNTY_SPEC.slug, ...breakdown }, null, 2));
+  return breakdown.valid ? 0 : 1;
+}
+
 function main(argv: readonly string[]): number {
   const botDir = resolveBotDirectory();
 
@@ -124,6 +159,16 @@ function main(argv: readonly string[]): number {
 
   if (argv.includes('--verify')) {
     return runVerificationReport(botDir);
+  }
+
+  const scoreFlagIndex = argv.indexOf('--score');
+  if (scoreFlagIndex !== -1) {
+    const targetPath = argv[scoreFlagIndex + 1];
+    if (!targetPath) {
+      console.error('Usage: node main.ts --score <counts.json>');
+      return 1;
+    }
+    return runScoreProjection(targetPath);
   }
 
   const outputDir = resolveOutputDirectory();
