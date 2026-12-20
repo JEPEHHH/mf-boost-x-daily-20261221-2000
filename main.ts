@@ -1,8 +1,10 @@
 import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { dirname, join, resolve } from 'node:path';
 import { fileURLToPath } from 'node:url';
-import { POSTS_FILENAME } from './src/config.ts';
+import { BOUNTY_SPEC, DRAFTS_FILENAME, POSTS_FILENAME } from './src/config.ts';
 import { auditPostsPayload } from './src/posts.ts';
+import { runSelfTests } from './src/self_test.ts';
+import { auditDraftSet, type PostDraft } from './src/text_rules.ts';
 
 function resolveBotDirectory(): string {
   const configured = process.env.MAKEFUN_BOT_DIR;
@@ -59,9 +61,76 @@ function runGraderExport(botDir: string, outputDir: string): number {
   return 0;
 }
 
-const botDir = resolveBotDirectory();
-const outputDir = resolveOutputDirectory();
-const exitCode = runGraderExport(botDir, outputDir);
+function runVerificationReport(botDir: string): number {
+  const postsPath = join(botDir, POSTS_FILENAME);
+  const draftsPath = join(botDir, DRAFTS_FILENAME);
+
+  const postsRaw = readFileSync(postsPath, 'utf8');
+  const postsAudit = auditPostsPayload(JSON.parse(postsRaw));
+
+  let draftsOk = true;
+  let draftsSummary: Record<string, unknown> | null = null;
+
+  if (existsSync(draftsPath)) {
+    const parsedDrafts = JSON.parse(readFileSync(draftsPath, 'utf8')) as {
+      playCode?: string;
+      drafts?: PostDraft[];
+    };
+    const draftList = Array.isArray(parsedDrafts.drafts) ? parsedDrafts.drafts : [];
+    const expectedCode = parsedDrafts.playCode ?? BOUNTY_SPEC.accountPlayCode0;
+    const draftAudit = auditDraftSet(draftList, expectedCode);
+    draftsOk = draftAudit.ok;
+    draftsSummary = {
+      ok: draftAudit.ok,
+      count: draftList.length,
+      expectedPlayCode: expectedCode,
+      crossDraftErrors: draftAudit.crossDraftErrors,
+      drafts: draftAudit.results.map((item) => ({
+        id: item.id,
+        targetPoolPostId: item.targetPoolPostId,
+        hasBrandOrMention: item.hasBrandOrMention,
+        hasPlayCode: item.hasPlayCode,
+        poolIdValid: item.poolIdValid,
+        errors: item.errors,
+      })),
+    };
+  }
+
+  const report = {
+    competition: BOUNTY_SPEC.slug,
+    posts: {
+      validShape: postsAudit.validShape,
+      submissionReady: postsAudit.submissionReady,
+      totalItems: postsAudit.totalItems,
+      uniquePostIds: postsAudit.uniquePostIds,
+      handles: postsAudit.handles,
+      issues: postsAudit.issues,
+    },
+    drafts: draftsSummary,
+  };
+
+  console.log(JSON.stringify(report, null, 2));
+  return postsAudit.validShape && draftsOk ? 0 : 1;
+}
+
+function main(argv: readonly string[]): number {
+  const botDir = resolveBotDirectory();
+
+  if (argv.includes('--self-test')) {
+    const summary = runSelfTests();
+    console.log(JSON.stringify({ selfTest: 'pass', ...summary }, null, 2));
+    return 0;
+  }
+
+  if (argv.includes('--verify')) {
+    return runVerificationReport(botDir);
+  }
+
+  const outputDir = resolveOutputDirectory();
+  return runGraderExport(botDir, outputDir);
+}
+
+const exitCode = main(process.argv.slice(2));
 if (exitCode !== 0) {
   process.exit(exitCode);
 }

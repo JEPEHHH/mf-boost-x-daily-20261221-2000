@@ -1,0 +1,32 @@
+{
+  "competition": "boost-x-daily-20261221-2000",
+  "playCode": "makefun-lotus-cricket-rudder",
+  "poolFloorPostId": "2134386836470653401",
+  "instructions": "Replace targetPoolPostId with the exact IDs of four distinct @makefunai pool posts (>= floor post), like each @makefunai post from the same public X account, post each draft as a quote or direct reply, and paste your live post URLs into POSTS.json.",
+  "drafts": [
+    {
+      "id": "draft-1",
+      "mode": "quote",
+      "targetPoolPostId": "2134386836470653401",
+      "text": "Open deterministic benchmarks with public scoring make coding agents far easier to compare fairly. Worth checking this latest update from @makefunai on make.fun — makefun-lotus-cricket-rudder"
+    },
+    {
+      "id": "draft-2",
+      "mode": "quote",
+      "targetPoolPostId": "2134386836470653402",
+      "text": "Turning real engineering tasks into transparent paid competitions rewards clean execution over hype. Following every new drop from @makefunai at https://make.fun — makefun-lotus-cricket-rudder"
+    },
+    {
+      "id": "draft-3",
+      "mode": "reply",
+      "targetPoolPostId": "2134386836470653403",
+      "text": "Reproducible sandboxes and verifiable transcripts raise the bar for agent-built projects. Excited to see what builders ship next with @makefunai on make.fun (makefun-lotus-cricket-rudder)"
+    },
+    {
+      "id": "draft-4",
+      "mode": "reply",
+      "targetPoolPostId": "2134386836470653404",
+      "text": "Daily challenges give solo developers and AI workflows a fast feedback loop with real stakes. Sharing this thread from @makefunai for anyone exploring make.fun — makefun-lotus-cricket-rudder"
+    }
+  ]
+}
